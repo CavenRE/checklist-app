@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+
+# Personal data and settings
+checklists/*
+!checklists/.gitkeep
+config.json
+
+# Copyrighted game music, not ours to share
+contra-stage-clear.mp3
+sfii-cps1.mp3
