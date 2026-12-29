@@ -436,21 +436,31 @@ export const register: Register = (on, options) => {
     const start = (index: number) => (index === current ? { autoFocus: true as const } : {})
     const hint = (keys: string) =>
       e.surface === 'terminal' && (
-        <Text dimColor wrap="truncate-end">
-          {isFocused ? `${keys}  esc chat` : 'ctrl+x c: use the keys'}
-        </Text>
+        <Box paddingX={1}>
+          <Text dimColor wrap="truncate-end">
+            {isFocused ? `${keys}  esc chat` : 'ctrl+x c: use the keys'}
+          </Text>
+        </Box>
       )
 
     if (!path) {
       return (
-        <Box flexDirection="column">
-          <Text bold>Checklists of this project</Text>
-          {lists.length === 0 && (
-            <Text dimColor>No checklists in this project. Ask Claude to make one.</Text>
-          )}
-          <Box flexDirection="column" overflowY="scroll" marginTop={1}>
+        <Box flexDirection="column" padding={1} gap={1}>
+          <Box flexDirection="column" paddingX={1} gap={1}>
+            <Text bold>Checklists of this project</Text>
+            {lists.length === 0 && (
+              <Text dimColor>No checklists in this project. Ask Claude to make one.</Text>
+            )}
+          </Box>
+          <Box flexDirection="column" overflowY="scroll">
             {lists.map((one, index) => (
-              <Box flexDirection="row" justifyContent="space-between" gap={2} {...highlight(index)}>
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                gap={2}
+                paddingX={1}
+                {...highlight(index)}
+              >
                 <Button
                   key={`list-${one.id}`}
                   plain
@@ -480,24 +490,26 @@ export const register: Register = (on, options) => {
     const closeout = list?.closeout
 
     return (
-      <Box flexDirection="column">
-        <Box flexDirection="row" justifyContent="space-between" gap={2}>
-          <Text bold>{oneLine(list?.name ?? '') || idOf(path)}</Text>
-          <Text color={total > 0 && done === total ? 'success' : 'text'}>{`${done} of ${total}`}</Text>
+      <Box flexDirection="column" padding={1} gap={1}>
+        <Box flexDirection="column" paddingX={1}>
+          <Box flexDirection="row" justifyContent="space-between" gap={2}>
+            <Text bold>{oneLine(list?.name ?? '') || idOf(path)}</Text>
+            <Text color={total > 0 && done === total ? 'success' : 'text'}>{`${done} of ${total}`}</Text>
+          </Box>
+          <Box height={1} backgroundColor="userMessageBackground">
+            {percent > 0 && <Box height={1} width={`${percent}%`} backgroundColor="success" />}
+          </Box>
+          {list?.spec && <Text dimColor>{oneLine(list.spec)}</Text>}
+          {error && (
+            <Text color="error">
+              Cannot read {path}: {oneLine(error)}
+            </Text>
+          )}
         </Box>
-        <Box height={1} backgroundColor="userMessageBackground">
-          {percent > 0 && <Box height={1} width={`${percent}%`} backgroundColor="success" />}
-        </Box>
-        {list?.spec && <Text dimColor>{oneLine(list.spec)}</Text>}
-        {error && (
-          <Text color="error">
-            Cannot read {path}: {oneLine(error)}
-          </Text>
-        )}
-        <Box flexDirection="column" overflowY="scroll" marginTop={1}>
+        <Box flexDirection="column" overflowY="scroll">
           {list?.items.map((item, index) => (
             <Box flexDirection="column">
-              <Box flexDirection="row" gap={1} {...highlight(index)}>
+              <Box flexDirection="row" gap={1} paddingX={1} {...highlight(index)}>
                 <Box flexShrink={0}>
                   <Button key={`tick-${index}`} plain onPress={() => toggle($, path, index)}>
                     <Text color={item.done ? 'success' : 'text'}>{item.done ? '[x]' : '[ ]'}</Text>
@@ -518,7 +530,7 @@ export const register: Register = (on, options) => {
                 </Button>
               </Box>
               {openItem === index && (
-                <Box flexDirection="row" gap={1} paddingLeft={4}>
+                <Box flexDirection="row" gap={1} paddingLeft={5} paddingRight={1} marginY={1}>
                   <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
                   <Box flexDirection="column">
                     {item.detail ? (
@@ -534,7 +546,7 @@ export const register: Register = (on, options) => {
             </Box>
           ))}
           {total > 0 && done === total && closeout && (
-            <Box flexDirection="column" marginTop={1}>
+            <Box flexDirection="column" paddingX={1} marginTop={1}>
               <Text bold color="success">
                 Close-out
               </Text>
@@ -544,9 +556,11 @@ export const register: Register = (on, options) => {
             </Box>
           )}
         </Box>
-        <Button key="lists" plain dimColor onPress={() => showLists($)}>
-          All lists
-        </Button>
+        <Box paddingX={1}>
+          <Button key="lists" plain dimColor onPress={() => showLists($)}>
+            All lists
+          </Button>
+        </Box>
         {hint('j/k move  space tick  enter details  l lists')}
       </Box>
     )
