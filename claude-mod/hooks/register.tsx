@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Checklist, Summary, View } from '../types'
+import type { Checklist, Item, Summary, View } from '../types'
 
 const PANE = 'checklist'
 const TOOL = 'mcp__checklist__checklist'
@@ -62,6 +62,55 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const idOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length)
 const doneCount = (list: Checklist) => list.items.filter(item => item.done).length
 const isFinished = (one: Summary) => one.total > 0 && one.done === one.total
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+const timeOf = (value: unknown) => (typeof value === 'string' ? Date.parse(value) || 0 : 0)
+const lastTick = (list: Checklist) =>
+  Math.max(0, ...list.items.map(item => (item.done ? timeOf(item.doneAt) : 0)))
+
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+
+function day(time: number): string {
+  const date = new Date(time)
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`
+}
+
+function shortDay(time: number): string {
+  const date = new Date(time)
+  const month = MONTHS[date.getMonth()]
+  const isThisYear = date.getFullYear() === new Date().getFullYear()
+  return isThisYear ? `${date.getDate()} ${month}` : `${month} ${date.getFullYear()}`
+}
+
+function dayAndTime(time: number): string {
+  const date = new Date(time)
+  const two = (value: number) => String(value).padStart(2, '0')
+  return `${day(time)}, ${two(date.getHours())}:${two(date.getMinutes())}`
+}
+
+function age(time: number): string {
+  const midnight = (value: number) => new Date(value).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(Date.now()) - midnight(time)) / 86_400_000)
+  if (days <= 0) return 'made today'
+  return days === 1 ? '1 day old' : `${days} days old`
+}
+
+function dates(list: Checklist): string {
+  const created = timeOf(list.createdAt)
+  const last = lastTick(list)
+  const made = created ? `Created ${day(created)}` : 'No creation date'
+  if (list.items.length > 0 && list.items.every(item => item.done)) {
+    return `${made}  ${last ? `Finished ${day(last)}` : 'No finish date'}`
+  }
+  return `${made}${created ? `, ${age(created)}` : ''}${last ? `  Last tick ${day(last)}` : ''}`
+}
+
+function setDone(item: Item, isDone: boolean): void {
+  if (item.done === isDone) return
+  item.done = isDone
+  if (isDone) item.doneAt = now()
+  else delete item.doneAt
+}
+
 const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ' ')
 const oneLine = (text: string) => clean(text).replace(/\s+/g, ' ').trim()
 
@@ -138,13 +187,22 @@ async function summaries($: EngineInterface): Promise<Summary[]> {
       try {
         const list = parse(await $.fs.read(`${dir}/${file.name}`))
         const name = oneLine(list.name ?? '') || id
-        return { id, name, done: doneCount(list), total: list.items.length, isValid: true }
+        return {
+          id,
+          name,
+          done: doneCount(list),
+          total: list.items.length,
+          isValid: true,
+          lastTick: lastTick(list),
+        }
       } catch {
         return { id, name: id, done: 0, total: 0, isValid: false }
       }
     }),
   )
-  return [...lists.filter(one => !isFinished(one)), ...lists.filter(isFinished)]
+  const finished = lists.filter(isFinished)
+  finished.sort((a, b) => (b.lastTick ?? 0) - (a.lastTick ?? 0))
+  return [...lists.filter(one => !isFinished(one)), ...finished]
 }
 
 async function showLists($: EngineInterface): Promise<Summary[]> {
@@ -206,8 +264,10 @@ function describe(path: string, list: Checklist, isFull = false): string {
     `${list.name ?? idOf(path)} (id: ${idOf(path)}): ${doneCount(list)} of ${list.items.length} done`,
   ]
   if (list.spec) lines.push(`Spec: ${list.spec}`)
+  if (isFull) lines.push(dates(list))
   list.items.forEach((item, index) => {
     lines.push(`[${item.done ? 'x' : ' '}] ${index + 1}. ${item.label}`)
+    if (isFull && item.done && timeOf(item.doneAt)) lines.push(`Done: ${dayAndTime(timeOf(item.doneAt))}`)
     if (isFull && item.detail) lines.push(`Detail: ${item.detail}`)
     if (isFull && item.notes) lines.push(`Notes: ${item.notes}`)
   })
@@ -222,7 +282,7 @@ async function toggle($: EngineInterface, path: string, index: number): Promise<
   try {
     await change($, path, current => {
       const item = current.items[index]
-      if (item) item.done = !item.done
+      if (item) setDone(item, !item.done)
     })
   } catch (cause) {
     $.ui.toast(`Checklist not saved: ${messageOf(cause)}`)
@@ -277,6 +337,7 @@ async function runTool($: EngineInterface, input: Record<string, unknown>): Prom
       }
       const list: Checklist = {
         name,
+        createdAt: now(),
         spec: optionalText(input.spec, 'spec'),
         items: input.items.map(item => ({
           label: text(item?.label, 'label'),
@@ -328,7 +389,7 @@ async function runTool($: EngineInterface, input: Record<string, unknown>): Prom
       const list = await change($, path, current => {
         const item = typeof number === 'number' ? current.items[number - 1] : undefined
         if (!item) throw new Error(`"item" must be a number from 1 to ${current.items.length}.`)
-        item.done = isDone
+        setDone(item, isDone)
         if (note) item.notes = item.notes ? `${item.notes}\n\n${note}` : note
       })
       return describe(path, list)
@@ -471,7 +532,9 @@ export const register: Register = (on, options) => {
                   {one.name}
                 </Button>
                 {one.isValid ? (
-                  <Text dimColor={isFinished(one)}>{`${one.done} of ${one.total}`}</Text>
+                  <Text dimColor={isFinished(one)}>
+                    {isFinished(one) && one.lastTick ? shortDay(one.lastTick) : `${one.done} of ${one.total}`}
+                  </Text>
                 ) : (
                   <Text color="error">not valid</Text>
                 )}
@@ -499,6 +562,7 @@ export const register: Register = (on, options) => {
           <Box height={1} backgroundColor="userMessageBackground">
             {percent > 0 && <Box height={1} width={`${percent}%`} backgroundColor="success" />}
           </Box>
+          {list && <Text dimColor>{dates(list)}</Text>}
           {list?.spec && <Text dimColor>{oneLine(list.spec)}</Text>}
           {error && (
             <Text color="error">
@@ -518,21 +582,31 @@ export const register: Register = (on, options) => {
                 <Box flexShrink={0}>
                   <Text dimColor>{String(index + 1).padStart(String(total).length)}</Text>
                 </Box>
-                <Button
-                  key={`item-${index}`}
-                  plain
-                  {...start(index)}
-                  onPress={() => update($, expanded, now => (now === index ? null : index))}
-                >
-                  <Text dimColor={item.done} strikethrough={item.done} bold={index === next}>
-                    {oneLine(item.label) || '(no name)'}
-                  </Text>
-                </Button>
+                <Box flexGrow={1}>
+                  <Button
+                    key={`item-${index}`}
+                    plain
+                    {...start(index)}
+                    onPress={() => update($, expanded, now => (now === index ? null : index))}
+                  >
+                    <Text dimColor={item.done} strikethrough={item.done} bold={index === next}>
+                      {oneLine(item.label) || '(no name)'}
+                    </Text>
+                  </Button>
+                </Box>
+                {item.done && timeOf(item.doneAt) > 0 && (
+                  <Box flexShrink={0}>
+                    <Text dimColor>{shortDay(timeOf(item.doneAt))}</Text>
+                  </Box>
+                )}
               </Box>
               {openItem === index && (
                 <Box flexDirection="row" gap={1} paddingLeft={5} paddingRight={1} marginY={1}>
                   <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
                   <Box flexDirection="column">
+                    {item.done && timeOf(item.doneAt) > 0 && (
+                      <Text dimColor>Done {dayAndTime(timeOf(item.doneAt))}</Text>
+                    )}
                     {item.detail ? (
                       <Markdown text={clean(item.detail).slice(0, 20000)} />
                     ) : (

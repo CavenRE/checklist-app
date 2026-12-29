@@ -1,6 +1,7 @@
 export type Item = {
   label: string
   done: boolean
+  doneAt?: string
   detail?: string
   notes?: string
 }
@@ -13,12 +14,20 @@ export type Closeout = {
 
 export type Checklist = {
   name?: string
+  createdAt?: string
   spec?: string
   items: Item[]
   closeout?: Closeout
 }
 
-export type Summary = { id: string; name: string; done: number; total: number; isValid: boolean }
+export type Summary = {
+  id: string
+  name: string
+  done: number
+  total: number
+  isValid: boolean
+  lastTick?: number
+}
 
 export type View = {
   path: string | null

@@ -2,7 +2,7 @@
 
 A live checklist in a pane beside the Claude Code chat. Claude makes the list and ticks each item when its work is complete. You can tick items too, and Claude sees your ticks.
 
-The file format comes from checklist-app: one JSON file for each checklist, with `label`, `done`, `detail` and `notes` for each item. The mod adds `spec` and `closeout`.
+The file format comes from checklist-app: one JSON file for each checklist, with `label`, `done`, `detail` and `notes` for each item. The mod adds `spec`, `closeout`, `createdAt` (list) and `doneAt` (item). The dates are in UTC. The finish date of a list is the date of its last tick.
 
 ## Install
 
@@ -38,7 +38,7 @@ The mod saves each list as `<folder>/<parent>-<project>/<id>.json`. The default 
 
 checklist-app shows subfolders of its `checklists/` folder as projects. To see the lists of the mod there, set the "Checklist folder" option of the mod to the full path of that `checklists/` folder.
 
-If you tick, edit or rename a list in checklist-app, the app removes the `spec` and `closeout` fields of that list. The items stay.
+If you tick, edit or rename a list in checklist-app, the app removes `spec`, `closeout` and all dates of that list. The items stay.
 
 ## Development
 

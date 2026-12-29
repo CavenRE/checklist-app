@@ -134,6 +134,40 @@ test('a write conflict repeats and keeps both changes', async ($, on) => {
   expect(json().items.map((item: any) => item.done)).toEqual([true, true])
 })
 
+test('a tick sets the date, an untick removes it, and the pane shows both dates', async ($, on) => {
+  const { files, run, json, create } = await start($, on)
+  await create()
+  expect(json().createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
+  await run({ action: 'tick', item: 1 })
+  expect(json().items[0].doneAt).toMatch(/Z$/)
+  await run({ action: 'tick', item: 1, done: false })
+  expect(json().items[0].doneAt).toBeUndefined()
+  const data = json()
+  data.createdAt = '2025-03-01T12:00:00Z'
+  data.items[0] = { label: 'a', done: true, doneAt: '2025-03-04T12:00:00Z' }
+  data.items[1] = { label: 'b', done: true, doneAt: 'not a date' }
+  files.set(FILE, { text: JSON.stringify(data), version: 9 })
+  await run({ action: 'tick', item: 1, note: 'again' })
+  expect(json().items[0].doneAt).toBe('2025-03-04T12:00:00Z')
+  expect((await run({ action: 'read' })).result).toContain('Created 1 Mar 2025  Finished 4 Mar 2025')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Finished 4 Mar 2025/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Mar 2025$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the newest finished list is first', async ($, on) => {
+  const { files, run } = await start($, on)
+  const list = (done: boolean, doneAt?: string) =>
+    ({ text: JSON.stringify({ items: [{ label: 'a', done, doneAt }] }), version: 1 })
+  files.set(`${DIR}/undated.json`, list(true))
+  files.set(`${DIR}/old.json`, list(true, '2025-03-04T12:00:00Z'))
+  files.set(`${DIR}/new.json`, list(true, '2025-06-07T12:00:00Z'))
+  files.set(`${DIR}/open.json`, list(false))
+  const { result } = await run({ action: 'read' })
+  expect(result.split('\n').map((line: string) => line.split(':')[0])).toEqual(['open', 'new', 'old', 'undated'])
+})
+
 test('names and ids stay in the project folder', async ($, on) => {
   const { files, run } = await start($, on)
   await run({ action: 'create', name: '../../Etc/Passwd', items: [{ label: 'a' }] })
